@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IAM Arena: Zero-to-Architect Simulator</title>
+<style>
+:root{--bg:#0f1419;--panel:#171e26;--panel2:#1e2731;--line:#2a3542;--text:#d6dee8;--muted:#8393a5;--emerald:#2ee59d;--cyan:#38d9f5;--amber:#ffb84d;--crimson:#ff4d6d;}
+*{box-sizing:border-box}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+aside{width:280px;background:var(--panel);border-right:1px solid var(--line);padding:18px;overflow-y:auto;flex-shrink:0}
+main{flex:1;padding:24px 28px;overflow-y:auto;min-width:0}
+h1{font-size:18px;margin:0 0 2px;color:var(--cyan)}
+h2{font-size:20px;margin:0 0 8px}
+h3{font-size:15px;margin:16px 0 6px;color:var(--cyan)}
+.muted{color:var(--muted);font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
+button:hover{border-color:var(--cyan)}
+button.primary{background:var(--emerald);color:#04110b;border-color:var(--emerald);font-weight:600}
+button:disabled{opacity:.4;cursor:not-allowed}
+select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px;max-width:100%}
+.tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.tab.active{border-color:var(--emerald);color:var(--emerald)}
+.mod{padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:14px;margin-bottom:4px}
+.mod:hover{background:var(--panel2)}
+.mod.active{background:var(--panel2);border-left:3px solid var(--cyan)}
+.bar{height:8px;background:var(--bg);border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.bar>div{height:100%;background:linear-gradient(90deg,var(--cyan),var(--emerald));transition:width .4s}
+.badge{display:inline-block;padding:3px 8px;border-radius:999px;border:1px solid var(--line);font-size:12px;margin:2px}
+.ok{color:var(--emerald)} .warn{color:var(--amber)} .err{color:var(--crimson)}
+.feedback{border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;border:1px solid}
+.feedback.good{border-color:var(--emerald);background:rgba(46,229,157,.08)}
+.feedback.bad{border-color:var(--crimson);background:rgba(255,77,109,.08)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;font-size:13px;line-height:1.5;margin:0;white-space:pre-wrap;word-break:break-word}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.claim{padding:3px 8px;border-radius:4px;cursor:pointer;display:block;margin:2px 0}
+.claim:hover{background:var(--panel2)}
+.good-pick{background:rgba(46,229,157,.15)!important}
+.bad-pick{background:rgba(255,77,109,.15)!important}
+.sel{background:var(--panel2);border-left:3px solid var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){body{flex-direction:column}aside{width:auto}.grid2{grid-template-columns:1fr}}
+.drawer{position:fixed;top:0;right:-440px;width:420px;height:100vh;background:var(--panel);border-left:1px solid var(--line);padding:18px;overflow-y:auto;transition:right .3s;z-index:20}
+.drawer.open{right:0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+.popup{position:fixed;bottom:24px;right:24px;background:var(--emerald);color:#04110b;padding:10px 16px;border-radius:8px;font-weight:700;opacity:0;transform:translateY(10px);transition:all .4s;pointer-events:none;z-index:30}
+.popup.show{opacity:1;transform:none}
+.learn p{line-height:1.6;margin:8px 0}
+.learn li{line-height:1.6;margin:4px 0}
+</style>
+</head>
+<body>
+<aside id="side"></aside>
+<main id="main"></main>
+
+<div class="drawer" id="drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2>Cheat Sheet</h2><button id="closeDrawer">✕</button></div>
+  <h3>HTTP status codes</h3>
+  <table>
+    <tr><th>Code</th><th>Meaning in IAM</th></tr>
+    <tr><td>200 / 201 / 204</td><td>OK / Created / No Content (SCIM create returns 201)</td></tr>
+    <tr><td>400</td><td>Bad Request: malformed SCIM body or invalid attribute mapping</td></tr>
+    <tr><td>401</td><td>Unauthorized: missing, expired, bad-signature or wrong-audience token</td></tr>
+    <tr><td>403</td><td>Forbidden: token is valid but scope or role is insufficient</td></tr>
+    <tr><td>404</td><td>Not Found: wrong resource id or endpoint path</td></tr>
+    <tr><td>409</td><td>Conflict: uniqueness clash (for example, duplicate userName)</td></tr>
+    <tr><td>429</td><td>Too Many Requests: throttled. Honor Retry-After</td></tr>
+    <tr><td>500 / 503</td><td>Server or dependency failure: retry with backoff</td></tr>
+  </table>
+  <h3>SCIM 2.0 filters (RFC 7644)</h3>
+  <pre>filter=userName eq "priya.raman@acme.com"
+filter=displayName co "Raman"
+filter=userName sw "p"
+filter=active eq true and meta.lastModified gt "2026-12-01T00:00:00Z"</pre>
+  <p class="muted">Operators: eq, ne, co (contains), sw (starts with), ew (ends with), pr (present), gt, ge, lt, le, and, or, not.</p>
+  <h3>Flows at a glance</h3>
+  <ul class="muted">
+    <li><b>Auth Code + PKCE:</b> /authorize with code_challenge, then code, then /token with code_verifier. Adds id_token if the openid scope is requested.</li>
+    <li><b>Client Credentials:</b> service sends client_id and secret to /token and gets an access token. No user, no ID Token.</li>
+    <li><b>Refresh:</b> /token with refresh_token returns a new access token.</li>
+    <li><b>SAML SP-initiated:</b> user hits the SP, is redirected to the IdP, and a signed assertion is POSTed back to the SP's ACS URL.</li>
+  </ul>
+  <h3>Reset</h3>
+  <button id="resetBtn2">Reset all progress</button>
+</div>
+
+<div class="popup" id="popup"></div>
+
+<script>
+/* ---------- state ---------- */
+const KEY='iamArena.v1';
+const RANKS=[{xp:0,name:'L1 Support'},{xp:150,name:'L2 Engineer'},{xp:400,name:'IAM Implementation Specialist'},{xp:800,name:'Identity Architect'}];
+const $=id=>document.getElementById(id);
+const side=$('side'), main=$('main'), drawer=$('drawer');
+let cur=0, tab='learn';
+const quizState={};
+
+function defaultState(){return {xp:0,done:{},badges:[],quizDone:{}};}
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(KEY));return (s&&typeof s.xp==='number')?Object.assign(defaultState(),s):defaultState();}
+  catch(e){return defaultState();}
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+let S=load();
+
+function rankOf(xp){let r=RANKS[0];RANKS.forEach(x=>{if(xp>=x.xp)r=x;});return r;}
+function popup(msg){
+  const p=$('popup');p.textContent=msg;p.classList.add('show');
+  clearTimeout(popup.t);popup.t=setTimeout(()=>p.classList.remove('show'),1800);
+}
+function award(n,msg){S.xp+=n;save();popup('+'+n+' XP'+(msg?' · '+msg:''));renderSide();}
+function markDone(id,badge){
+  if(S.done[id])return;
+  S.done[id]=true;
+  if(badge&&!S.badges.includes(badge))S.badges.push(badge);
+  award(100,'Badge: '+badge);
+}
+
+/* ---------- layout ---------- */
+function render(){renderSide();renderMain();}
+function renderSide(){
+  const r=rankOf(S.xp);const idx=RANKS.indexOf(r);const next=RANKS[idx+1];
+  const pct=next?((S.xp-r.xp)/(next.xp-r.xp))*100:100;
+  side.innerHTML=`
+    <h1>IAM Arena</h1>
+    <div class="muted" style="margin-bottom:14px">Zero-to-Architect Simulator</div>
+    <div class="card" style="padding:12px">
+      <div style="display:flex;justify-content:space-between;font-size:13px"><b>${S.xp} XP</b><span class="muted">${next?'Next: '+next.name+' @ '+next.xp:'Max rank'}</span></div>
+      <div class="bar" style="margin:8px 0"><div style="width:${pct}%"></div></div>
+      <div class="ok" style="font-weight:600">${r.name}</div>
+    </div>
+    <div class="muted" style="margin:14px 0 6px">MODULES</div>
+    ${MODULES.map((m,i)=>`<div class="mod ${i===cur?'active':''}" data-mod="${i}"><span>${m.num}. ${m.title}</span><span>${S.done[m.id]?'<span class="ok">✔</span>':'<span class="muted">○</span>'}</span></div>`).join('')}
+    <div class="muted" style="margin:14px 0 6px">BADGES</div>
+    <div>${S.badges.length?S.badges.map(b=>`<span class="badge ok">🏅 ${b}</span>`).join(''):'<span class="muted">Complete a lab to earn one.</span>'}</div>
+    <div style="margin-top:18px;display:grid;gap:8px">
+      <button id="cheatBtn">📘 Cheat Sheet</button>
+      <button id="resetBtn">Reset progress</button>
+    </div>`;
+}
+function renderMain(){
+  const m=MODULES[cur];
+  const tabs=[['learn','1 · Learn'],['lab','2 · Interactive Lab'],['quiz','3 · Scenario Quiz']];
+  main.innerHTML=`
+    <div class="muted">Module ${m.num} · ${m.sub} ${S.done[m.id]?'· <span class="ok">completed</span>':''}</div>
+    <h2>${m.title}</h2>
+    <div class="tabs">${tabs.map(([k,l])=>`<button class="tab ${tab===k?'active':''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="panel"></div>
+    <div style="margin-top:18px;display:flex;justify-content:space-between">
+      <button id="prevBtn" ${cur===0?'disabled':''}>← Previous</button>
+      <button id="nextBtn" ${cur===MODULES.length-1?'disabled':''}>Next module →</button>
+    </div>`;
+  const panel=$('panel');
+  if(tab==='learn'){panel.innerHTML=`<div class="card learn">${m.learn}</div>`;}
+  else if(tab==='lab'){panel.innerHTML='<div class="card" id="labRoot"></div>';m.lab($('labRoot'));}
+  else {panel.innerHTML='';renderQuiz(panel);}
+}
+side.onclick=e=>{
+  const m=e.target.closest('[data-mod]');
+  if(m){cur=+m.dataset.mod;tab='learn';render();return;}
+  if(e.target.id==='cheatBtn'){drawer.classList.add('open');return;}
+  if(e.target.id==='resetBtn')resetAll();
+};
+main.onclick=e=>{
+  const t=e.target.closest('[data-tab]');
+  if(t){tab=t.dataset.tab;renderMain();return;}
+  if(e.target.id==='prevBtn'&&cur>0){cur--;tab='learn';render();return;}
+  if(e.target.id==='nextBtn'&&cur<MODULES.length-1){cur++;tab='learn';render();return;}
+};
+$('closeDrawer').onclick=()=>drawer.classList.remove('open');
+$('resetBtn2').onclick=resetAll;
+function resetAll(){
+  if(!confirm('Reset all XP, badges and lab progress?'))return;
+  S=defaultState();save();
+  for(const k in quizState)delete quizState[k];
+  cur=0;tab='learn';drawer.classList.remove('open');render();
+}
+
+/* ---------- shared helpers ---------- */
+const b64=o=>btoa(JSON.stringify(o)).replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_');
+const getPath=(o,p)=>p.split('.').reduce((a,k)=>(a==null?undefined:a[k]),o);
+
+/* ---------- Quiz ---------- */
+function renderQuiz(el){
+  const m=MODULES[cur];
+  const st=quizState[m.id]||(quizState[m.id]={});
+  const draw=()=>{
+    el.innerHTML=m.quiz.map((q,qi)=>{
+      const a=st[qi];
+      return `<div class="card"><div><b>Q${qi+1}.</b> ${q.q}</div>
+        ${q.opts.map((o,oi)=>{let c='';if(a!==undefined){if(oi===q.a)c='good-pick';else if(oi===a)c='bad-pick';}return `<div class="claim ${c}" data-q="${qi}" data-o="${oi}">${o}</div>`;}).join('')}
+        ${a!==undefined?`<div class="feedback ${a===q.a?'good':'bad'}">${a===q.a?'✔ Correct.':'✖ Not quite.'} ${q.why}</div>`:''}
+      </div>`;
+    }).join('');
+  };
+  draw();
+  el.onclick=e=>{
+    const d=e.target.closest('[data-q]');if(!d)return;
+    const qi=+d.dataset.q;if(st[qi]!==undefined)return;
+    const q=m.quiz[qi];st[qi]=+d.dataset.o;
+    if(st[qi]===q.a&&!S.quizDone[q.id]){S.quizDone[q.id]=true;award(10,'Quiz');}
+    else save();
+    draw();
+  };
+}
+
+/* ---------- Module 1: Route the Request ---------- */
+const ROUTE_KEYS=['proto','grant','token'];
+const ROUTE_OPTS={
+  proto:['OAuth 2.0','OIDC','SAML 2.0','SCIM 2.0'],
+  grant:['Authorization Code + PKCE','Client Credentials','Implicit (deprecated)','Not applicable (browser SSO)'],
+  token:['ID Token','Access Token','Refresh Token','SAML Assertion','None']
+};
+const ROUTES=[
+  {t:'Legacy ServiceNow portal: employees click Login and get bounced to the corporate IdP. Browser only, no mobile client.',
+   a:{proto:'SAML 2.0',grant:'Not applicable (browser SSO)',token:'SAML Assertion'},
+   why:'Enterprise web SSO uses XML federation. The IdP POSTs a signed assertion back to the service provider. No OAuth grant is involved.'},
+  {t:'A React single-page portal must sign users in and show their name and email.',
+   a:{proto:'OIDC',grant:'Authorization Code + PKCE',token:'ID Token'},
+   why:'OIDC adds identity on top of OAuth 2.0. SPAs are public clients, so they need Authorization Code with PKCE. The ID Token says who signed in.'},
+  {t:'A 2 AM Python script syncs terminated users from HR to the directory. No human is present.',
+   a:{proto:'OAuth 2.0',grant:'Client Credentials',token:'Access Token'},
+   why:'No user is present, so there is no authorization code. The script authenticates as itself and calls the API with an access token.'},
+  {t:'A mobile banking app signs a customer in and keeps them signed in between app launches.',
+   a:{proto:'OIDC',grant:'Authorization Code + PKCE',token:'Refresh Token'},
+   why:'Native apps are public clients, so PKCE is mandatory. The refresh token, kept in secure storage, is what keeps the session alive across launches.'},
+  {t:'A third-party calendar app wants to read a user\'s calendar on that user\'s behalf.',
+   a:{proto:'OAuth 2.0',grant:'Authorization Code + PKCE',token:'Access Token'},
+   why:'This is delegated API access. The user consents, and the app calls the API with an access token. No identity claim is needed, so plain OAuth 2.0 is enough.'},
+  {t:'Service A calls Service B inside the cluster. No user is involved, but the call must be authenticated.',
+   a:{proto:'OAuth 2.0',grant:'Client Credentials',token:'Access Token'},
+   why:'Machine-to-machine traffic. Client Credentials gives the calling service its own identity, not a user identity.'}
+];
+const sel=(i,k,opts,val)=>`<select data-i="${i}" data-k="${k}"><option value="">— choose —</option>${opts.map(o=>`<option value="${o}" ${o===val?'selected':''}>${o}</option>`).join('')}</select>`;
+function lab1(root){
+  const picks=ROUTES.map(()=>({proto:'',grant:'',token:''}));
+  let checked=false, passed=false;
+  const LBL={proto:'Protocol',grant:'Grant type',token:'Token'};
+  const countOk=()=>ROUTES.reduce((n,r,i)=>n+ROUTE_KEYS.filter(k=>picks[i][k]===r.a[k]).length,0);
+  const draw=()=>{
+    const n=countOk();
+    root.innerHTML=`
+      <p class="muted">Route each request: pick the <b>Protocol</b>, the <b>Grant Type</b>, and the <b>Token</b> the client actually needs. 6 scenarios × 3 fields = 18 decisions.</p>
+      ${ROUTES.map((r,i)=>{
+        const ok=checked&&ROUTE_KEYS.every(k=>picks[i][k]===r.a[k]);
+        return `<div class="card">
+          <div><b>${i+1}.</b> ${r.t}</div>
+          <div class="grid2" style="margin-top:10px">
+            ${ROUTE_KEYS.map(k=>`<label class="muted">${LBL[k]}<br>${sel(i,k,ROUTE_OPTS[k],picks[i][k])}</label>`).join('')}
+          </div>
+          ${checked?`<div class="feedback ${ok?'good':'bad'}">${ok?'✔ All three correct.':'✖ At least one field is off.'} ${r.why}</div>`:''}
+        </div>`;}).join('')}
+      <div style="display:flex;gap:12px;align-items:center">
+        <button class="primary" id="chk">Check routing</button>
+        ${checked?`<span>Score: <b class="${n===18?'ok':'warn'}">${n}/18</b></span>`:''}
+      </div>
+      ${passed?'<div class="feedback good" style="margin-top:12px">Module complete: you can route any request to the right protocol.</div>':''}`;
+  };
+  root.onchange=e=>{const s=e.target;if(s.tagName==='SELECT'&&s.dataset.i!==undefined)picks[+s.dataset.i][s.dataset.k]=s.value;};
+  root.onclick=e=>{
+    if(e.target.id!=='chk')return;
+    checked=true;
+    if(countOk()===18&&!passed){passed=true;markDone('m1','Protocol Router');}
+    draw();
+  };
+  draw();
+}
+
+/* ---------- Module 2: JWT Inspector ---------- */
+function jwtCase(i){
+  const now=Math.floor(Date.now()/1000);
+  const base={iss:'https://login.acme.com/7f3a/v2.0',aud:'https://api.acme.com',sub:'u-10482',scp:'Employee.Read',iat:now-120,exp:now+3300};
+  const cases=[
+    {endpoint:'GET /api/v1/employees',status:'401 Unauthorized',
+     body:'{"error":"invalid_token","error_description":"The token is expired."}',broken:'exp',
+     mod:p=>{p.exp=now-900;},
+     why:'exp is a Unix timestamp in the past. Request a fresh token (or use the refresh token) before calling the API again.'},
+    {endpoint:'POST /api/v1/sync/jobs',status:'401 Unauthorized',
+     body:'{"error":"invalid_token","error_description":"Audience mismatch."}',broken:'aud',
+     mod:p=>{p.aud='https://dev-api.acme.com';},
+     why:'The token was minted for the dev API. This API only accepts its own audience, so the token must be requested with the production resource.'},
+    {endpoint:'PATCH /scim/v2/Users/u-10482',status:'403 Forbidden',
+     body:'{"error":"insufficient_scope","required":"User.ReadWrite.All"}',broken:'scp',
+     mod:p=>{p.scp='User.Read';},
+     why:'The token is valid, so this is authorization not authentication. The app only holds User.Read. Grant User.ReadWrite.All and re-consent.'}
+  ];
+  const c=cases[i];
+  const payload=Object.assign({},base);c.mod(payload);
+  return Object.assign({},c,{header:{alg:'RS256',typ:'JWT',kid:'7f3a-2026a'},payload});
+}
+function lab2(root){
+  let idx=0,solved=false,misses=0,finished=false,msg='',c=jwtCase(0);
+  const draw=()=>{
+    root.innerHTML=`
+      <div class="muted">Request ${idx+1} of 3 · misses: ${misses}</div>
+      <div style="margin-top:6px"><b>${c.endpoint}</b> &nbsp; <span class="err">${c.status}</span></div>
+      <pre style="margin:10px 0">${c.body}</pre>
+      <div class="muted">Raw token (header . payload . signature)</div>
+      <pre style="margin-bottom:12px"><span class="ok">${b64(c.header)}</span>.<span style="color:var(--cyan)">${b64(c.payload)}</span>.<span class="warn">sig</span></pre>
+      <div class="grid2">
+        <div><div class="muted">Header</div><pre>${JSON.stringify(c.header,null,2)}</pre></div>
+        <div><div class="muted">Payload · click the claim that breaks this request</div>
+          <pre>{${Object.entries(c.payload).map(([k,v])=>`<div class="claim ${solved&&k===c.broken?'good-pick':''}" data-key="${k}"><span style="color:var(--cyan)">"${k}"</span>: ${JSON.stringify(v)}</div>`).join('')}
+}</pre>
+          <div class="muted" style="margin-top:6px">signature: verified (RS256, kid 7f3a-2026a)</div>
+        </div>
+      </div>
+      <div>${msg}</div>
+      ${finished?'<div class="feedback good">Lab complete. You can now tell a 401 from a 403 at a glance.</div>':''}
+      ${solved&&!finished?`<button class="primary" id="nextCase" style="margin-top:10px">${idx<2?'Next request →':'Finish lab'}</button>`:''}`;
+  };
+  root.onclick=e=>{
+    if(e.target.id==='nextCase'){
+      if(idx<2){idx++;c=jwtCase(idx);solved=false;msg='';}
+      else{finished=true;markDone('m2','JWT Detective');}
+      draw();return;
+    }
+    if(solved||finished)return;
+    const cl=e.target.closest('.claim');if(!cl)return;
+    const key=cl.dataset.key;
+    if(key===c.broken){solved=true;msg=`<div class="feedback good">✔ Found it. ${c.why}</div>`;}
+    else{misses++;msg=`<div class="feedback bad">✖ "${key}" is consistent with this request. Match the error message to the claim that disagrees with it.</div>`;}
+    draw();
+  };
+  draw();
+}
+
+/* ---------- Module 3: SCIM Pipeline ---------- */
+const ENT='urn:ietf:params:scim:schemas:extension:enterprise:2.0:User';
+const SRC_FIELDS=['employeeId','name.first','name.last','contact.workEmail','employment.status','employment.terminationDate','org.department','org.managerEmail'];
+const TARGETS=[
+  {attr:'userName',want:'contact.workEmail'},
+  {attr:'externalId',want:'employeeId'},
+  {attr:'name.givenName',want:'name.first'},
+  {attr:'name.familyName',want:'name.last'},
+  {attr:'active',want:'employment.status'},
+  {attr:'emails[primary eq true].value',want:'contact.workEmail'},
+  {attr:ENT+':department',want:'org.department'},
+  {attr:ENT+':manager.value',want:'org.managerEmail'}
+];
+const EVENTS={Joiner:'POST',Mover:'PATCH',Leaver:'PATCH'};
+function hrFor(ev){
+  const h={employeeId:'E-20417',name:{first:'Priya',last:'Raman'},contact:{workEmail:'priya.raman@acme.com'},
+    employment:{type:'FullTime',status:'Active',terminationDate:null},org:{department:'Finance',managerEmail:'cfo.office@acme.com'}};
+  if(ev==='Mover')h.org.department='Marketing';
+  if(ev==='Leaver'){h.employment.status='Terminated';h.employment.terminationDate='2026-12-24';}
+  return h;
+}
+function syncFor(ev,mapping,method){
+  const ERR='urn:ietf:params:scim:api:messages:2.0:Error';
+  const fail=(detail,scimType)=>({code:400,text:'Bad Request',body:{schemas:[ERR],status:'400',scimType:scimType||'invalidValue',detail}});
+  const bad=[];
+  TARGETS.forEach((t,i)=>{
+    if(!mapping[i])bad.push(t.attr+' is not mapped');
+    else if(mapping[i]!==t.want)bad.push(t.attr+' is mapped to '+mapping[i]+' (expected '+t.want+')');
+  });
+  if(bad.length)return fail(bad.join('; '));
+  if(!method)return fail('No HTTP method selected','invalidSyntax');
+  if(method==='DELETE')return fail('Hard delete blocked by policy. Use active=false (soft delete) so audit and licence reclaim still work.','mutability');
+  const want=EVENTS[ev];
+  if(method!==want)return fail(ev==='Joiner'?'Joiner creates a new resource: use POST.':ev+' updates an existing resource: use PATCH.','invalidSyntax');
+  const hr=hrFor(ev);
+  const user={schemas:['urn:ietf:params:scim:schemas:core:2.0:User',ENT],id:'8f21c0de-4b1a-4e7a-9d20-6a1f3c2b9e10'};
+  TARGETS.forEach((t,i)=>{let v=getPath(hr,mapping[i]);if(t.attr==='active')v=(v==='Active');user[t.attr]=(v===undefined?null:v);});
+  return method==='POST'?{code:201,text:'Created',body:user}:{code:200,text:'OK',body:user};
+}
+function lab3(root){
+  let ev='Joiner',mapping=TARGETS.map(()=>''),method='',result=null,okEvents={};
+  const draw=()=>{
+    const hr=hrFor(ev);
+    root.innerHTML=`
+      <p class="muted">Map the HR record to the SCIM 2.0 target, choose the HTTP method for the event, then trigger a sync. Pass all three lifecycle events to finish.</p>
+      <div class="grid2">
+        <div>
+          <div class="muted">Source · HR payload</div>
+          <pre>${JSON.stringify(hr,null,2)}</pre>
+          <div style="margin-top:8px"><span class="muted">Lifecycle event</span> <select id="ev">${Object.keys(EVENTS).map(x=>`<option ${x===ev?'selected':''}>${x}</option>`).join('')}</select></div>
+        </div>
+        <div>
+          <div class="muted">Target SCIM attribute ← source field</div>
+          ${TARGETS.map((t,i)=>`<div style="display:flex;gap:8px;align-items:center;margin:6px 0"><code style="flex:1;font-size:12px;word-break:break-all">${t.attr}</code><select data-map="${i}"><option value="">(not mapped)</option>${SRC_FIELDS.map(f=>`<option ${f===mapping[i]?'selected':''}>${f}</option>`).join('')}</select></div>`).join('')}
+          <div style="margin-top:10px"><span class="muted">HTTP method</span> <select id="method"><option value="">— choose —</option>${['POST','PATCH','PUT','DELETE'].map(x=>`<option ${x===method?'selected':''}>${x}</option>`).join('')}</select>
+            <button class="primary" id="sync" style="margin-left:8px">Trigger sync</button></div>
+        </div>
+      </div>
+      <div style="margin-top:12px">Events passed: ${Object.keys(EVENTS).map(x=>`<span class="badge ${okEvents[x]?'ok':''}">${okEvents[x]?'✔':'○'} ${x}</span>`).join('')}</div>
+      <div style="margin-top:10px">${result?`<div class="${result.code<300?'ok':'err'}" style="font-weight:700">${result.code} ${result.text}</div><div class="muted">${result.code<300?'Resulting SCIM resource (flattened view):':'Error response:'}</div><pre>${JSON.stringify(result.body,null,2)}</pre>`:''}</div>`;
+  };
+  root.onchange=e=>{
+    const t=e.target;
+    if(t.dataset.map!==undefined){mapping[+t.dataset.map]=t.value;}
+    else if(t.id==='ev'){ev=t.value;result=null;draw();}
+    else if(t.id==='method'){method=t.value;}
+  };
+  root.onclick=e=>{
+    if(e.target.id!=='sync')return;
+    result=syncFor(ev,mapping,method);
+    if(result.code<300){
+      okEvents[ev]=true;
+      if(Object.keys(EVENTS).every(x=>okEvents[x]))markDone('m3','SCIM Engineer');
+    }
+    draw();
+  };
+  draw();
+}
+
+/* ---------- Module 4: Implementation Lifecycle ---------- */
+const STAGES=[
+  {name:'Kickoff',decisions:[
+    {q:'Who is the source of truth for employee identity?',opts:[
+      {t:'HR system (for example Workday) is authoritative; apps consume it',ok:true,fb:'HR is the system of record for hires, moves and exits, so every downstream app gets one answer.'},
+      {t:'Each target app keeps its own user list',ok:false,fb:'Post-go-live bug: a leaver stays active in the CRM for 14 months because nobody told it.'}]},
+    {q:'Which attribute links one person across systems?',opts:[
+      {t:'Immutable HR employeeId, stored as externalId',ok:true,fb:'An immutable key survives renames and marriages, so matching stays stable.'},
+      {t:'Email address',ok:false,fb:'Post-go-live bug: after a name change the connector creates a second account, and the old one keeps the licence.'}]}
+  ]},
+  {name:'Discovery',decisions:[
+    {q:'What do you confirm about the target API before designing the connector?',opts:[
+      {t:'Rate limits, page size and Retry-After behaviour from the vendor docs',ok:true,fb:'You design batching, backoff and concurrency around real limits instead of guesses.'},
+      {t:'Assume production behaves like the sandbox',ok:false,fb:'Post-go-live bug: production returns 429 at 10 requests per second, and the bulk hire sync stalls at 3 AM.'}]},
+    {q:'How should a leaver be handled?',opts:[
+      {t:'Soft delete: set active=false and keep the record',ok:true,fb:'Audit trails, licence reclaim, legal holds and rehires all keep working.'},
+      {t:'Hard DELETE on termination',ok:false,fb:'Post-go-live bug: the mailbox is deleted before a legal hold, and the reclaim script cannot find the user.'}]}
+  ]},
+  {name:'Dev / UAT Config',decisions:[
+    {q:'Which identity does the connector run as?',opts:[
+      {t:'Dedicated app registration or service account with least-privilege scopes',ok:true,fb:'A narrow identity limits blast radius if the secret leaks.'},
+      {t:'A Global Administrator account for simplicity',ok:false,fb:'Post-go-live bug: an admin password reset breaks every sync, and a leaked secret grants tenant-wide control.'}]},
+    {q:'Where do the client secrets live?',opts:[
+      {t:'In a vault with scheduled rotation, never in code',ok:true,fb:'Rotation becomes a config change instead of a redeploy.'},
+      {t:'Hard-coded in the job configuration',ok:false,fb:'Post-go-live bug: the secret is committed to a repo, and rotating it requires redeploying the job.'}]}
+  ]},
+  {name:'Testing',decisions:[
+    {q:'Which scenarios must pass before go-live?',opts:[
+      {t:'Joiner, mover, leaver, rehire and duplicate-key collision',ok:true,fb:'These are the cases that break in production. Happy-path-only testing hides them.'},
+      {t:'Only the happy-path joiner',ok:false,fb:'Post-go-live bug: rehires get a duplicate account, and the first mover event reverts a department to its old value.'}]},
+    {q:'How do you prove the sync is idempotent?',opts:[
+      {t:'Replay the same payload twice and confirm no change on the second run',ok:true,fb:'Retries after timeouts are safe only if a repeat run is a no-op.'},
+      {t:'Assume the retry logic is safe',ok:false,fb:'Post-go-live bug: a network timeout triggers a retry, and the second POST creates a duplicate user.'}]}
+  ]},
+  {name:'Go-Live',decisions:[
+    {q:'How do you run the first production sync?',opts:[
+      {t:'Dry run in staging, then phased batches with a tested rollback plan',ok:true,fb:'Phased batches limit the damage, and a rollback you have rehearsed takes minutes, not hours.'},
+      {t:'Run the full production sync at once',ok:false,fb:'Post-go-live bug: a mapping typo disables 2,300 accounts in one job, and rollback takes 6 hours.'}]},
+    {q:'Who owns the runbook after launch?',opts:[
+      {t:'A named support owner, with the handover runbook agreed in advance',ok:true,fb:'The first incident gets handled by someone who knows where the logs are.'},
+      {t:'The implementation team leaves on Friday',ok:false,fb:'Post-go-live bug: the first incident is a 429 storm at 9 AM, and nobody knows where the logs are.'}]}
+  ]}
+];
+function lab4(root){
+  let stage=0,mistakes=0,finished=false;
+  const picked=STAGES.map(s=>s.decisions.map(()=>null));
+  const stageDone=st=>picked[st].every((p,di)=>p!==null&&STAGES[st].decisions[di].opts[p].ok);
+  const draw=()=>{
+    const s=STAGES[stage];
+    root.innerHTML=`
+      <div>${STAGES.map((st,i)=>`<span class="badge ${(i<stage||(i===stage&&stageDone(i)))?'ok':i===stage?'warn':''}">${i+1}. ${st.name}</span>`).join('')}</div>
+      <p class="muted" style="margin-top:10px">Mistakes: ${mistakes}. Every wrong choice shows the post-go-live bug it causes. Pick the right option to advance.</p>
+      ${finished?'<div class="feedback good">Lab complete: this go-live plan would survive the first week.</div>':''}
+      ${s.decisions.map((d,di)=>{const p=picked[stage][di];return `<div class="card"><div><b>${d.q}</b></div>
+        ${d.opts.map((o,oi)=>`<div class="claim ${p===oi?(o.ok?'good-pick':'bad-pick'):''}" data-d="${di}" data-o="${oi}">${o.t}</div>`).join('')}
+        ${p!==null?`<div class="feedback ${d.opts[p].ok?'good':'bad'}">${d.opts[p].ok?'✔':'✖'} ${d.opts[p].fb}</div>`:''}
+      </div>`;}).join('')}
+      <div style="display:flex;gap:10px">${(stageDone(stage)&&!finished)?(stage<STAGES.length-1?'<button class="primary" id="nextStage">Next stage →</button>':'<button class="primary" id="finish">Finish go-live</button>'):''}</div>`;
+  };
+  root.onclick=e=>{
+    if(e.target.id==='nextStage'){stage++;draw();return;}
+    if(e.target.id==='finish'){finished=true;markDone('m4','Go-Live Ready');draw();return;}
+    const c=e.target.closest('[data-d]');if(!c||finished)return;
+    const di=+c.dataset.d,oi=+c.dataset.o;
+    const prev=picked[stage][di];
+    if(prev!==null&&STAGES[stage].decisions[di].opts[prev].ok)return;
+    if(!STAGES[stage].decisions[di].opts[oi].ok&&prev!==oi)mistakes++;
+    picked[stage][di]=oi;draw();
+  };
+  draw();
+}
+
+/* ---------- Module 5: Support Queue ---------- */
+const TICKETS=[
+  {title:'Bulk hire sync fails halfway',sev:'P2',
+   log:`2026-12-24T08:02:11Z INFO  bulk-hire-sync batch=412 size=250 concurrency=32
+2026-12-24T08:02:12Z WARN  POST /scim/v2/Users -> 429 Too Many Requests
+2026-12-24T08:02:12Z WARN  Retry-After: 60 (header received, not honored)
+2026-12-24T08:02:13Z ERROR 118 of 250 records failed; job marked FAILED`,
+   roots:['Bad credentials in the connector','Connector sends unthrottled parallel requests and ignores Retry-After','Entra ID outage'],rootAns:1,
+   fixes:['Restart the connector','Add exponential backoff that honors Retry-After, and cap concurrency','Increase the client secret lifetime'],fixAns:1,
+   why:'Throttling needs a client that slows down. Back off, honor Retry-After, and lower concurrency, then resume the failed records idempotently.'},
+  {title:'Sync returns 403 after secret rotation',sev:'P2',
+   log:`2026-12-24T11:40:02Z INFO  token request tenant=acme client=4e1a (served from cache)
+2026-12-24T11:40:03Z ERROR GET /scim/v2/Users?filter=userName eq "x" -> 403 Forbidden
+{"schemas":["urn:ietf:params:scim:api:messages:2.0:Error"],"status":"403","detail":"Insufficient privileges"}`,
+   roots:['The target application was disabled','Token cache still holds a token from the old app registration, and the new principal lacks the admin-consented scopes','The SCIM endpoint URL changed'],rootAns:1,
+   fixes:['Flush the token cache and re-grant admin consent for the rotated app\'s scopes','Create a new Global Administrator and reuse its password','Disable authorization checks on the middleware'],fixAns:0,
+   why:'Rotation created a new principal. Clear the cached token and re-consent the scopes on the new registration.'},
+  {title:'Duplicate user accounts after bulk load',sev:'P1',
+   log:`2026-12-25T06:10:44Z INFO  POST /scim/v2/Users externalId=E-20417 (env=PROD)
+2026-12-25T06:10:45Z INFO  201 Created id=8f21c0de
+2026-12-25T06:10:47Z INFO  POST /scim/v2/Users externalId=priya.raman@acme.com (env=PROD)
+2026-12-25T06:10:47Z INFO  201 Created id=c9b00e41  (no existing match on externalId)`,
+   roots:['Network packet loss between middleware and target','externalId is HR employeeId in one environment but workEmail in another, so the match key misses','The SCIM server ignores PATCH'],rootAns:1,
+   fixes:['Standardize externalId = HR employeeId in every environment, merge duplicates, then re-run','Delete all users and re-import them','Disable the sync job for a week'],fixAns:0,
+   why:'The correlation key must be the same everywhere. Standardize it, then merge the duplicates rather than wiping accounts that hold licences and history.'},
+  {title:'Users stuck in an SSO redirect loop',sev:'P2',
+   log:`2026-12-25T13:22:09Z GET /login -> 302 Location: /idp/authorize
+2026-12-25T13:22:09Z GET /idp/authorize -> 302 Location: https://app.acme.com/login
+2026-12-25T13:22:10Z GET /login -> 302 (repeats 14 times in 3 seconds)
+error=redirect_uri_mismatch expected=https://app.acme.com/auth/callback received=https://app.acme.com/login`,
+   roots:['Expired TLS certificate on the app','Redirect URI mismatch between app and IdP causes repeated round trips with stale session cookies','MFA enrolment is missing'],rootAns:1,
+   fixes:['Register the exact callback URI, clear stale session cookies, and verify cookie SameSite settings','Give affected users admin rights','Reboot the identity provider'],fixAns:0,
+   why:'The callback must match the registered redirect URI exactly, and stale cookies must not keep the loop alive.'}
+];
+const RUNBOOK=[
+  'Architecture diagram: source, middleware, targets and auth flows',
+  'Escalation path with named owners, SLAs and an on-call rota',
+  'Retry logic: exponential backoff, Retry-After handling, idempotent keys',
+  'Credential rotation schedule with an owner and a test date',
+  'Known edge cases: rehire, name change, contractor end dates, shared mailboxes'
+];
+function lab5(root){
+  const picks=TICKETS.map(()=>({root:null,fix:null}));
+  const solved=TICKETS.map(()=>false);
+  const msgs=TICKETS.map(()=>'');
+  const rb=RUNBOOK.map(()=>false);
+  let closed=false;
+  const optHTML=(i,f,oi,text,cls)=>`<div class="claim ${cls}" data-t="${i}" data-f="${f}" data-o="${oi}">${text}</div>`;
+  const draw=()=>{
+    root.innerHTML=`
+      <p class="muted">Work the queue: read the log, pick the root cause, then the immediate fix. Close the four tickets, then finish the handover runbook.</p>
+      ${TICKETS.map((t,i)=>`<div class="card">
+        <div><b>Ticket ${i+1} · ${t.title}</b> <span class="badge">${t.sev}</span> ${solved[i]?'<span class="ok">✔ resolved</span>':''}</div>
+        <pre style="margin-top:8px">${t.log}</pre>
+        <div class="muted" style="margin-top:10px">Root cause</div>
+        ${t.roots.map((r,oi)=>optHTML(i,'root',oi,r,solved[i]?(oi===t.rootAns?'good-pick':''):(picks[i].root===oi?'sel':''))).join('')}
+        <div class="muted" style="margin-top:10px">Immediate fix</div>
+        ${t.fixes.map((f,oi)=>optHTML(i,'fix',oi,f,solved[i]?(oi===t.fixAns?'good-pick':''):(picks[i].fix===oi?'sel':''))).join('')}
+        ${msgs[i]}
+      </div>`).join('')}
+      <div class="card">
+        <b>Handover-to-Support Runbook</b>
+        <div class="muted" style="margin-bottom:6px">Tick every item before closing the handover.</div>
+        ${RUNBOOK.map((r,ri)=>`<div class="claim ${rb[ri]?'good-pick':''}" data-r="${ri}">${rb[ri]?'☑':'☐'} ${r}</div>`).join('')}
+        <button class="primary" id="close" style="margin-top:10px" ${(solved.every(Boolean)&&rb.every(Boolean)&&!closed)?'':'disabled'}>${closed?'Handover closed ✔':'Close handover'}</button>
+      </div>`;
+  };
+  root.onclick=e=>{
+    if(e.target.id==='close'){closed=true;markDone('m5','Handover Hero');draw();return;}
+    const r=e.target.closest('[data-r]');
+    if(r&&!closed){const ri=+r.dataset.r;rb[ri]=!rb[ri];draw();return;}
+    const c=e.target.closest('[data-t]');if(!c)return;
+    const i=+c.dataset.t;if(solved[i])return;
+    picks[i][c.dataset.f]=+c.dataset.o;msgs[i]='';
+    const p=picks[i];
+    if(p.root!==null&&p.fix!==null){
+      const t=TICKETS[i];
+      const rootOk=p.root===t.rootAns,fixOk=p.fix===t.fixAns;
+      if(rootOk&&fixOk){solved[i]=true;msgs[i]=`<div class="feedback good">✔ ${t.why}</div>`;}
+      else{
+        msgs[i]=`<div class="feedback bad">✖ ${rootOk?'Root cause is right, but that fix would not stop the problem. Pick another fix.':'Root cause is wrong. Re-read the log and pick again.'}</div>`;
+        if(!rootOk)p.root=null;
+        if(!fixOk)p.fix=null;
+      }
+    }
+    draw();
+  };
+  draw();
+}
+
+/* ---------- Module content ---------- */
+const QUIZ=[
+  [{id:'m1a',q:'A React single-page app must know who the user is after sign-in. Which token does it need?',opts:['Access Token only','ID Token (OIDC)','SAML Assertion','Refresh Token'],a:1,why:'The ID Token carries identity claims. Access tokens are for calling APIs.'},
+   {id:'m1b',q:'Which grant suits a nightly job with no user present?',opts:['Authorization Code','Client Credentials','Implicit','Device Code'],a:1,why:'Client Credentials authenticates the service itself.'}],
+  [{id:'m2a',q:'A request returns 401 and the aud claim is dev-api. What do you check first?',opts:['Clock skew','That the aud matches the API\'s expected audience','The user\'s password'],a:1,why:'A wrong audience is a classic 401 cause. Compare the token aud with the API\'s identifier.'},
+   {id:'m2b',q:'Which claim tells the server when the token stops being valid?',opts:['iat','nbf','exp','sub'],a:2,why:'exp is the expiry time. iat is issued-at, nbf is not-before.'}],
+  [{id:'m3a',q:'Which HTTP method should a SCIM Mover event use?',opts:['POST','PATCH','DELETE'],a:1,why:'A mover updates an existing resource, so PATCH. POST would create a duplicate.'},
+   {id:'m3b',q:'Which SCIM filter returns users whose userName contains "acme"?',opts:['userName eq "acme"','userName co "acme"','userName pr'],a:1,why:'co means contains. eq needs an exact match, and pr only checks presence.'}],
+  [{id:'m4a',q:'Why prefer soft delete for leavers?',opts:['It is faster','It keeps the audit trail and supports rehire, licence reclaim and legal holds','SCIM requires it for every DELETE'],a:1,why:'Soft delete keeps the record available for audit, reclaim and rehire.'},
+   {id:'m4b',q:'What is the safest first production step?',opts:['Run the full bulk sync','Dry run in staging, then phased batches with a tested rollback','Ask users to self-provision'],a:1,why:'Dry runs and phased batches limit damage, and a rehearsed rollback shortens recovery.'}],
+  [{id:'m5a',q:'The connector gets 429 during a bulk sync. What is the best immediate fix?',opts:['Retry instantly in a tight loop','Honor Retry-After with exponential backoff and lower concurrency','Switch to a Global Administrator account'],a:1,why:'Backoff and lower concurrency respect the throttle and let the job finish.'},
+   {id:'m5b',q:'Duplicate accounts appear after name changes. What is the most likely root cause?',opts:['Matching on email address','Matching on the immutable employeeId','A TLS certificate error'],a:0,why:'Email changes with names, so matching on it creates new accounts. Use an immutable key.'}]
+];
+const MODULES=[
+  {id:'m1',num:1,title:'Protocol Arena',sub:'OAuth 2.0 · OIDC · SAML',badge:'Protocol Router',quiz:QUIZ[0],lab:lab1,learn:`
+    <h2>Who is asking, and what are they allowed to do?</h2>
+    <p>Three protocols cover most enterprise sign-in and API access, and they answer different questions.</p>
+    <ul>
+      <li><b>OAuth 2.0</b> is delegated authorization. It answers "can this app call this API on the user's behalf?" and issues an <b>access token</b>.</li>
+      <li><b>OIDC</b> is an identity layer built on OAuth 2.0. It answers "who signed in?" and issues an <b>ID Token</b> (a JWT).</li>
+      <li><b>SAML 2.0</b> is XML-based browser SSO common in legacy enterprise apps. The IdP posts a signed <b>SAML Assertion</b> back to the app.</li>
+    </ul>
+    <h3>Pick the grant by who is present</h3>
+    <ul>
+      <li><b>Authorization Code + PKCE</b> for user-facing apps: SPAs, mobile and desktop clients.</li>
+      <li><b>Client Credentials</b> for service-to-service and unattended jobs.</li>
+      <li><b>Implicit</b> is deprecated. Do not design new systems around it.</li>
+    </ul>
+    <p class="muted">SCIM 2.0 is provisioning (creating and updating accounts), not sign-in. It appears in Module 3.</p>`},
+  {id:'m2',num:2,title:'JWT Inspector',sub:'Token anatomy · 401 vs 403',badge:'JWT Detective',quiz:QUIZ[1],lab:lab2,learn:`
+    <h2>Reading a JWT in 30 seconds</h2>
+    <p>A JWT is three base64url parts: <code>header.payload.signature</code>. The header says how it was signed. The payload holds claims. The signature proves the issuer minted it.</p>
+    <ul>
+      <li><b>iss</b> issuer, the authority that minted the token</li>
+      <li><b>aud</b> audience, the API the token is meant for</li>
+      <li><b>sub</b> subject, the user or service identity</li>
+      <li><b>exp / iat</b> expiry and issued-at, Unix timestamps</li>
+      <li><b>scp / roles</b> the permissions granted</li>
+    </ul>
+    <h3>401 or 403?</h3>
+    <p><b>401</b> means "who are you?": the token is missing, expired, badly signed, or has the wrong audience. <b>403</b> means "I know you, but you may not do this": the scope or role is insufficient.</p>
+    <p class="muted">Never paste production tokens into public online decoders. Decode them locally.</p>`},
+  {id:'m3',num:3,title:'SCIM Pipeline',sub:'HR-to-app provisioning',badge:'SCIM Engineer',quiz:QUIZ[2],lab:lab3,learn:`
+    <h2>HR is the source. Apps are the consumers.</h2>
+    <p>SCIM 2.0 (RFC 7643 schema, RFC 7644 protocol) provisions users with a standard REST API. A connector reads the HR feed and pushes changes to each target.</p>
+    <ul>
+      <li><b>Joiner</b> creates the user: <code>POST /Users</code> returns <code>201 Created</code>.</li>
+      <li><b>Mover and Leaver</b> update an existing user: <code>PATCH /Users/{id}</code> returns <code>200 OK</code>.</li>
+      <li><b>externalId</b> is the stable correlation key. Use the immutable HR employee ID.</li>
+      <li><b>Enterprise extension</b> carries fields like department and manager. Its URN is the namespace.</li>
+      <li><b>Leavers</b> are usually soft-deleted with <code>active=false</code>.</li>
+    </ul>
+    <p class="muted">Mapping errors show up as 400 Bad Request. Test every event before you trust the pipeline.</p>`},
+  {id:'m4',num:4,title:'Implementation Lifecycle',sub:'Kickoff → Discovery → Dev/UAT → Testing → Go-Live',badge:'Go-Live Ready',quiz:QUIZ[3],lab:lab4,learn:`
+    <h2>From kickoff to a stable go-live</h2>
+    <p>Most post-go-live pain is decided early. The wrong source of truth, the wrong matching key, or an over-privileged service account is cheap to fix in Kickoff and expensive later.</p>
+    <ul>
+      <li><b>Kickoff:</b> agree on the system of record and the matching key.</li>
+      <li><b>Discovery:</b> read rate limits, pagination and leaver semantics from the vendor docs.</li>
+      <li><b>Dev / UAT:</b> least-privilege identities, secrets in a vault, rotation planned.</li>
+      <li><b>Testing:</b> joiner, mover, leaver, rehire and duplicate collisions. Prove idempotency.</li>
+      <li><b>Go-Live:</b> dry run, phased batches, rollback rehearsed, and a named support owner.</li>
+    </ul>`},
+  {id:'m5',num:5,title:'Handover & Support',sub:'Ticket triage · runbook',badge:'Handover Hero',quiz:QUIZ[4],lab:lab5,learn:`
+    <h2>Triage like the person who inherits the system</h2>
+    <p>Support engineers rarely built the connector. They read logs, classify the failure, and find the root cause before reaching for a fix.</p>
+    <ul>
+      <li><b>Classify first:</b> 401 authentication, 403 authorization, 429 throttling, 400 mapping, or a redirect loop.</li>
+      <li><b>Separate the immediate fix from the permanent fix.</b> Restart or re-consent first, then fix the design.</li>
+      <li><b>Handover runbook:</b> architecture diagram, escalation path, retry logic, rotation schedule and known edge cases.</li>
+    </ul>
+    <p class="muted">A handover is finished when a stranger could resolve the next incident from the runbook alone.</p>`}
+];
+
+render();
+</script>
+</body>
+</html>
